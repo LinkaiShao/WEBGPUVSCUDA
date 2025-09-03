@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebGPU vs TensorFlow.js Matrix Multiplication Benchmark</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-webgpu@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="container">
+        <h1>WebGPU vs TensorFlow.js Matrix Multiplication Benchmark</h1>
+        
+        <div class="status-panel">
+            <h2>System Status</h2>
+            <div id="systemInfo">
+                <p>Checking capabilities...</p>
+            </div>
+        </div>
+
+        <div class="control-panel">
+            <h2>Benchmark Controls</h2>
+            <div class="controls">
+                <div class="control-group">
+                    <label for="matrixSize">Matrix Size:</label>
+                    <select id="matrixSize">
+                        <option value="128">128x128</option>
+                        <option value="256">256x256</option>
+                        <option value="512" selected>512x512</option>
+                        <option value="1024">1024x1024</option>
+                        <option value="2048">2048x2048</option>
+                        <option value="4096">4096x4096</option>
+                    </select>
+                </div>
+                
+                <div class="control-group">
+                    <label for="iterations">Iterations:</label>
+                    <input type="number" id="iterations" value="10000" min="100" max="50000">
+                </div>
+                
+                <div class="control-group">
+                    <label for="warmupIterations">Warmup Iterations:</label>
+                    <input type="number" id="warmupIterations" value="100" min="10" max="500">
+                </div>
+            </div>
+            
+            <div class="buttons">
+                <button id="runWebGPU" class="btn btn-primary">Run Pure WebGPU</button>
+                <button id="runTFJS" class="btn btn-primary">Run TensorFlow.js + WebGPU</button>
+                <button id="runTFJSWebGL" class="btn btn-primary">Run TensorFlow.js + WebGL</button>
+                <button id="runTFJSCPU" class="btn btn-primary">Run TensorFlow.js + CPU</button>
+                <button id="runBoth" class="btn btn-success">Run All GPU Tests</button>
+                <button id="runAllSizes" class="btn btn-warning">Run All Matrix Sizes</button>
+                <button id="exportResults" class="btn btn-secondary" disabled>Export Results</button>
+            </div>
+        </div>
+
+        <div class="results-panel">
+            <h2>Benchmark Results</h2>
+            <div id="currentBenchmark" class="current-benchmark">
+                <p>No benchmark running</p>
+            </div>
+            
+            <div class="results-table">
+                <table id="resultsTable">
+                    <thead>
+                        <tr>
+                            <th>Technology</th>
+                            <th>Matrix Size</th>
+                            <th>Avg Time (ms)</th>
+                            <th>Std Dev (ms)</th>
+                            <th>Min (ms)</th>
+                            <th>Max (ms)</th>
+                            <th>GFLOPS</th>
+                        </tr>
+                    </thead>
+                    <tbody id="resultsBody">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="charts-panel">
+            <h2>Performance Visualization</h2>
+            <div class="chart-container">
+                <canvas id="performanceChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <canvas id="gflopsChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <canvas id="comparisonChart"></canvas>
+            </div>
+        </div>
+
+        <div class="log-panel">
+            <h2>Benchmark Log</h2>
+            <div id="logOutput" class="log-output"></div>
+        </div>
+    </div>
+
+    <script src="webgpu-benchmark.js"></script>
+    <script src="tfjs-benchmark.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
