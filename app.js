@@ -1,6 +1,6 @@
 // Global variables
 let webgpuBenchmark = null;
-let tfjsBenchmark = null;
+let tfjsWebgpuBenchmark = null;  // Separate instance for TensorFlow.js WebGPU backend
 let tfjsWebglBenchmark = null;
 let tfjsCpuBenchmark = null;
 let allResults = [];
@@ -13,6 +13,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     await checkSystemCapabilities();
     setupEventListeners();
     initializeCharts();
+    // Update button states after checking capabilities
+    updateButtonStates();
 });
 
 async function checkSystemCapabilities() {
@@ -34,19 +36,16 @@ async function checkSystemCapabilities() {
         html += `<p class="error">✗ WebGPU: Not supported in this browser</p>`;
     }
     
-    // Check TensorFlow.js GPU (prioritize WebGPU)
+    // Check TensorFlow.js WebGPU backend specifically
     try {
-        tfjsBenchmark = new TFJSBenchmark();
-        const info = await tfjsBenchmark.initialize('webgpu'); // Try WebGPU first
-        html += `<p class="success">✓ TensorFlow.js GPU: Available</p>`;
+        tfjsWebgpuBenchmark = new TFJSBenchmark();
+        const info = await tfjsWebgpuBenchmark.initialize('webgpu');
+        html += `<p class="success">✓ TensorFlow.js WebGPU: Available</p>`;
         html += `<p>  - Backend: ${info.backend}</p>`;
-        if (info.backend === 'webgpu') {
-            html += `<p>  - 🎉 Using WebGPU backend!</p>`;
-        } else if (info.webgl !== 'N/A') {
-            html += `<p>  - WebGL Version: ${info.webgl}</p>`;
-        }
+        html += `<p>  - 🎉 WebGPU backend initialized!</p>`;
     } catch (e) {
-        html += `<p class="error">✗ TensorFlow.js GPU: ${e.message}</p>`;
+        html += `<p class="warning">⚠ TensorFlow.js WebGPU: ${e.message}</p>`;
+        tfjsWebgpuBenchmark = null;  // Clear the instance if initialization failed
     }
     
     // Check TensorFlow.js WebGL
@@ -76,12 +75,45 @@ async function checkSystemCapabilities() {
 
 function setupEventListeners() {
     document.getElementById('runWebGPU').addEventListener('click', () => runBenchmark('webgpu'));
-    document.getElementById('runTFJS').addEventListener('click', () => runBenchmark('tfjs'));
+    document.getElementById('runTFJS').addEventListener('click', () => runBenchmark('tfjs-webgpu'));  // Changed to tfjs-webgpu
     document.getElementById('runTFJSWebGL').addEventListener('click', () => runBenchmark('tfjs-webgl'));
     document.getElementById('runTFJSCPU').addEventListener('click', () => runBenchmark('tfjs-cpu'));
     document.getElementById('runBoth').addEventListener('click', runBothBenchmarks);
     document.getElementById('runAllSizes').addEventListener('click', runAllSizesBenchmark);
     document.getElementById('exportResults').addEventListener('click', exportResults);
+    
+    // Disable buttons for unavailable backends
+    updateButtonStates();
+}
+
+function updateButtonStates() {
+    // Disable TensorFlow.js WebGPU button if not available
+    const tfjsWebgpuButton = document.getElementById('runTFJS');
+    if (!tfjsWebgpuBenchmark) {
+        tfjsWebgpuButton.disabled = true;
+        tfjsWebgpuButton.title = 'TensorFlow.js WebGPU backend not available';
+    }
+    
+    // Disable pure WebGPU button if not available
+    const webgpuButton = document.getElementById('runWebGPU');
+    if (!webgpuBenchmark) {
+        webgpuButton.disabled = true;
+        webgpuButton.title = 'WebGPU not available';
+    }
+    
+    // Disable WebGL button if not available
+    const webglButton = document.getElementById('runTFJSWebGL');
+    if (!tfjsWebglBenchmark) {
+        webglButton.disabled = true;
+        webglButton.title = 'TensorFlow.js WebGL backend not available';
+    }
+    
+    // Disable CPU button if not available
+    const cpuButton = document.getElementById('runTFJSCPU');
+    if (!tfjsCpuBenchmark) {
+        cpuButton.disabled = true;
+        cpuButton.title = 'TensorFlow.js CPU backend not available';
+    }
 }
 
 function initializeCharts() {
@@ -198,18 +230,34 @@ async function runBenchmark(type) {
     try {
         let result;
         if (type === 'webgpu') {
-            if (!webgpuBenchmark) throw new Error('WebGPU not initialized');
+            if (!webgpuBenchmark) {
+                throw new Error('WebGPU not initialized. Your browser may not support WebGPU or the GPU adapter may not be available.');
+            }
             result = await webgpuBenchmark.benchmark(matrixSize, iterations, warmupIterations);
-        } else if (type === 'tfjs') {
-            if (!tfjsBenchmark) throw new Error('TensorFlow.js GPU not initialized');
-            result = await tfjsBenchmark.benchmark(matrixSize, iterations, warmupIterations);
+        } else if (type === 'tfjs-webgpu') {
+            if (!tfjsWebgpuBenchmark) {
+                throw new Error('TensorFlow.js WebGPU backend not available. This could be due to:\n' +
+                    '1. WebGPU not being supported in your browser\n' +
+                    '2. TensorFlow.js WebGPU backend not loading correctly\n' +
+                    '3. GPU adapter not being available\n' +
+                    'Try using the WebGL backend instead.');
+            }
+            // Verify backend is still WebGPU
+            if (tfjsWebgpuBenchmark.backend !== 'webgpu') {
+                throw new Error(`Backend mismatch: Expected webgpu but got ${tfjsWebgpuBenchmark.backend}`);
+            }
+            result = await tfjsWebgpuBenchmark.benchmark(matrixSize, iterations, warmupIterations);
         } else if (type === 'tfjs-webgl') {
-            if (!tfjsWebglBenchmark) throw new Error('TensorFlow.js WebGL not initialized');
+            if (!tfjsWebglBenchmark) {
+                throw new Error('TensorFlow.js WebGL not initialized');
+            }
             // Ensure we're using WebGL backend
             await tfjsWebglBenchmark.switchBackend('webgl');
             result = await tfjsWebglBenchmark.benchmark(matrixSize, iterations, warmupIterations);
         } else if (type === 'tfjs-cpu') {
-            if (!tfjsCpuBenchmark) throw new Error('TensorFlow.js CPU not initialized');
+            if (!tfjsCpuBenchmark) {
+                throw new Error('TensorFlow.js CPU not initialized');
+            }
             // Ensure we're using CPU backend
             await tfjsCpuBenchmark.switchBackend('cpu');
             result = await tfjsCpuBenchmark.benchmark(matrixSize, iterations, warmupIterations);
@@ -232,9 +280,15 @@ async function runBenchmark(type) {
 }
 
 async function runBothBenchmarks() {
-    await runBenchmark('webgpu');
-    await runBenchmark('tfjs');
-    await runBenchmark('tfjs-webgl');
+    if (webgpuBenchmark) {
+        await runBenchmark('webgpu');
+    }
+    if (tfjsWebgpuBenchmark) {
+        await runBenchmark('tfjs-webgpu');
+    }
+    if (tfjsWebglBenchmark) {
+        await runBenchmark('tfjs-webgl');
+    }
 }
 
 async function runAllSizesBenchmark() {
@@ -251,8 +305,8 @@ async function runAllSizesBenchmark() {
             await runBenchmark('webgpu');
         }
         
-        if (tfjsBenchmark) {
-            await runBenchmark('tfjs');
+        if (tfjsWebgpuBenchmark) {
+            await runBenchmark('tfjs-webgpu');
         }
         
         if (tfjsWebglBenchmark) {
@@ -294,7 +348,7 @@ function addResultToTable(type, matrixSize, result) {
 function updateCharts() {
     // Group results by type
     const webgpuResults = allResults.filter(r => r.type === 'webgpu');
-    const tfjsResults = allResults.filter(r => r.type === 'tfjs');
+    const tfjsWebgpuResults = allResults.filter(r => r.type === 'tfjs-webgpu');
     const tfjsWebglResults = allResults.filter(r => r.type === 'tfjs-webgl');
     const tfjsCpuResults = allResults.filter(r => r.type === 'tfjs-cpu');
     
@@ -317,11 +371,11 @@ function updateCharts() {
         });
     }
     
-    if (tfjsResults.length > 0) {
+    if (tfjsWebgpuResults.length > 0) {
         performanceChart.data.datasets.push({
             label: 'TensorFlow.js WebGPU',
             data: sizes.map(size => {
-                const result = tfjsResults.find(r => r.matrixSize === size);
+                const result = tfjsWebgpuResults.find(r => r.matrixSize === size);
                 return result ? result.avgTime : null;
             }),
             borderColor: 'rgb(255, 107, 107)',
@@ -373,11 +427,11 @@ function updateCharts() {
         });
     }
     
-    if (tfjsResults.length > 0) {
+    if (tfjsWebgpuResults.length > 0) {
         gflopsChart.data.datasets.push({
             label: 'TensorFlow.js WebGPU',
             data: sizes.map(size => {
-                const result = tfjsResults.find(r => r.matrixSize === size);
+                const result = tfjsWebgpuResults.find(r => r.matrixSize === size);
                 return result ? result.gflops : null;
             }),
             backgroundColor: 'rgba(255, 107, 107, 0.8)'
@@ -411,7 +465,7 @@ function updateCharts() {
     // Update comparison chart for matched sizes
     const matchedSizes = sizes.filter(size => 
         webgpuResults.some(r => r.matrixSize === size) && 
-        tfjsResults.some(r => r.matrixSize === size)
+        tfjsWebgpuResults.some(r => r.matrixSize === size)
     );
     
     if (matchedSizes.length > 0) {
@@ -426,9 +480,9 @@ function updateCharts() {
                 backgroundColor: 'rgba(102, 126, 234, 0.8)'
             },
             {
-                label: 'TensorFlow.js',
+                label: 'TensorFlow.js WebGPU',
                 data: matchedSizes.map(size => {
-                    const result = tfjsResults.find(r => r.matrixSize === size);
+                    const result = tfjsWebgpuResults.find(r => r.matrixSize === size);
                     return result ? result.avgTime : null;
                 }),
                 backgroundColor: 'rgba(255, 107, 107, 0.8)'
@@ -461,7 +515,9 @@ function exportResults() {
         results: allResults,
         systemInfo: {
             webgpu: webgpuBenchmark ? 'available' : 'unavailable',
-            tfjs: tfjsBenchmark ? tfjsBenchmark.backend : 'unavailable'
+            tfjsWebgpu: tfjsWebgpuBenchmark ? 'available' : 'unavailable',
+            tfjsWebgl: tfjsWebglBenchmark ? 'available' : 'unavailable',
+            tfjsCpu: tfjsCpuBenchmark ? 'available' : 'unavailable'
         }
     };
     
